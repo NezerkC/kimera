@@ -5,6 +5,7 @@ import time
 from ui.components.sys_monitor import SysMonitor
 from ui.components.activity_panel import ActivityPanel
 from ui.components.settings_dialog import SettingsDialog
+from ui.components.chat_bar import ChatBar
 
 class DummyRoot:
     def __init__(self, app_runner):
@@ -29,6 +30,7 @@ class JarvisUI:
         self.sys_monitor = SysMonitor()
         self.activity_panel = ActivityPanel()
         self._settings_dialog = None
+        self.chat_bar = ChatBar()
         self.chat_log = ft.ListView(expand=True, spacing=4, auto_scroll=True)
         self.chat_input = ft.TextField(
             hint_text="Escribe un comando...", 
@@ -73,6 +75,7 @@ class JarvisUI:
         )
 
         chat_console = ft.Column([
+            self.chat_bar,
             ft.Container(
                 bgcolor=C.PANEL,
                 border_radius=8,
@@ -84,7 +87,7 @@ class JarvisUI:
                 self.chat_input,
                 ft.IconButton(icon=ft.Icons.SEND, icon_color=C.PRI, on_click=lambda e: self._on_text_submit(e))
             ])
-        ], expand=True)
+        ], expand=True, spacing=8)
 
         body = ft.Row([
             self.sys_monitor,
@@ -99,8 +102,13 @@ class JarvisUI:
             )
         ], expand=True, spacing=0)
 
+        # Wire ChatBar callbacks
+        self.chat_bar.on_provider_changed = self._on_chatbar_provider
+        self.chat_bar.on_model_changed = self._on_chatbar_model
+
         page.add(ft.Column([header, body], expand=True, spacing=0))
         page.update()
+        self.chat_bar.refresh_config()
 
     def wait_for_api_key(self):
         time.sleep(1)
@@ -127,6 +135,26 @@ class JarvisUI:
 
     def set_activity_state(self, state: str):
         self.activity_panel.set_state(state)
+
+    # ── ChatBar callbacks ─────────────────────────────────────────────────
+
+    def _on_chatbar_provider(self, provider: str):
+        from memory.config_manager import set_selected_provider
+        set_selected_provider(provider)
+        C.set_provider_theme(provider)
+        if self.on_provider_changed:
+            self.on_provider_changed(provider)
+        # Update UI accent colors
+        self.page.update()
+
+    def _on_chatbar_model(self, model: str):
+        provider = self.chat_bar._current_provider
+        from memory.config_manager import set_model
+        set_model(model, provider)
+        if model and "pro" in model.lower():
+            self.chat_bar.set_thinking("pro")
+        else:
+            self.chat_bar.set_thinking("normal")
 
     def _open_settings(self, e):
         if self._settings_dialog is None:
