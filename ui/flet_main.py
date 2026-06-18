@@ -4,6 +4,7 @@ import time
 
 from ui.components.sys_monitor import SysMonitor
 from ui.components.activity_panel import ActivityPanel
+from ui.components.settings_dialog import SettingsDialog
 
 class DummyRoot:
     def __init__(self, app_runner):
@@ -27,6 +28,7 @@ class JarvisUI:
         
         self.sys_monitor = SysMonitor()
         self.activity_panel = ActivityPanel()
+        self._settings_dialog = None
         self.chat_log = ft.ListView(expand=True, spacing=4, auto_scroll=True)
         self.chat_input = ft.TextField(
             hint_text="Escribe un comando...", 
@@ -57,7 +59,7 @@ class JarvisUI:
             height=54,
             bgcolor=C.DARK,
             border=ft.Border(bottom=ft.BorderSide(1, C.BORDER_B)),
-            padding=ft.padding.symmetric(horizontal=16),
+            padding=ft.Padding(left=16, top=0, right=16, bottom=0),
             content=ft.Row([
                 ft.Text("MARK XL", color=C.ACC, size=11),
                 ft.Container(expand=True),
@@ -66,7 +68,7 @@ class JarvisUI:
                     ft.Text("Just A Rather Very Intelligent System", size=11, color=C.PRI_DIM)
                 ], alignment=ft.MainAxisAlignment.CENTER, spacing=0),
                 ft.Container(expand=True),
-                ft.IconButton(icon="settings", icon_color=C.TEXT_MED)
+                ft.IconButton(icon=ft.Icons.SETTINGS, icon_color=C.TEXT_MED, on_click=self._open_settings)
             ])
         )
 
@@ -80,7 +82,7 @@ class JarvisUI:
             ),
             ft.Row([
                 self.chat_input,
-                ft.IconButton(icon="send", icon_color=C.PRI, on_click=lambda e: self._on_text_submit(e))
+                ft.IconButton(icon=ft.Icons.SEND, icon_color=C.PRI, on_click=lambda e: self._on_text_submit(e))
             ])
         ], expand=True)
 
@@ -125,6 +127,11 @@ class JarvisUI:
 
     def set_activity_state(self, state: str):
         self.activity_panel.set_state(state)
+
+    def _open_settings(self, e):
+        if self._settings_dialog is None:
+            self._settings_dialog = SettingsDialog(page=self.page)
+        self._settings_dialog.open()
 
     def _on_text_submit(self, e):
         text = self.chat_input.value.strip()
