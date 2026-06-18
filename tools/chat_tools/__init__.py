@@ -35,6 +35,7 @@ from .terminal_control_tool import TerminalControlTool
 from .manage_skills_tool import ManageSkillsTool
 from .knowledge_tools import SearchKnowledgeTool, InstallKnowledgeRepoTool
 from .skill_md_tools import SearchSkillMdTool, InstallSkillMdRepoTool
+from .brain_tools import BrainNoteTool, BrainReadTool, BrainDeleteTool, BrainSearchTool
 
 ALL_TOOLS = [
     EmailReadTool(),
@@ -76,4 +77,8 @@ ALL_TOOLS = [
     InstallKnowledgeRepoTool(),
     SearchSkillMdTool(),
     InstallSkillMdRepoTool(),
+    BrainNoteTool(),
+    BrainReadTool(),
+    BrainDeleteTool(),
+    BrainSearchTool(),
 ]

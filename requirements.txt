@@ -1,6 +1,6 @@
 --extra-index-url https://download.pytorch.org/whl/cu118
 
-PyQt6>=6.6.0
+flet>=0.22.0
 google-genai>=0.2.2
 aiohttp>=3.9.0
 sounddevice>=0.4.6

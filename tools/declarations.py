@@ -677,5 +677,69 @@ TOOL_DECLARATIONS = [
             "required": ["github_repo"]
         }
     },
+    {
+        "name": "brain_note",
+        "description": "Write or update a note in the Digital Brain. 7 types: vision, capture, daily, knowledge, wisdom, assets, projects. Stores persistent wiki-structured memory. Use note_id to update existing.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "collection": {
+                    "type": "STRING",
+                    "description": "vision | capture | daily | knowledge | wisdom | assets | projects",
+                    "enum": ["vision", "capture", "daily", "knowledge", "wisdom", "assets", "projects"]
+                },
+                "title": {"type": "STRING", "description": "Note title"},
+                "content": {"type": "STRING", "description": "Note content"},
+                "tags": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "Optional tags"},
+                "note_id": {"type": "STRING", "description": "Existing note ID to update. Omit to create new."}
+            },
+            "required": ["collection", "title", "content"]
+        }
+    },
+    {
+        "name": "brain_read",
+        "description": "Read notes from the Digital Brain. Specify a collection (or 'all') and optionally a note_id.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "collection": {
+                    "type": "STRING",
+                    "description": "vision | capture | daily | knowledge | wisdom | assets | projects | all",
+                    "enum": ["vision", "capture", "daily", "knowledge", "wisdom", "assets", "projects", "all"]
+                },
+                "note_id": {"type": "STRING", "description": "Specific note ID (optional)"},
+                "limit": {"type": "INTEGER", "description": "Max notes (default: 10)"}
+            },
+            "required": ["collection"]
+        }
+    },
+    {
+        "name": "brain_delete",
+        "description": "Delete a note from the Digital Brain by its ID.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "collection": {
+                    "type": "STRING",
+                    "description": "The collection",
+                    "enum": ["vision", "capture", "daily", "knowledge", "wisdom", "assets", "projects"]
+                },
+                "note_id": {"type": "STRING", "description": "The note ID to delete"}
+            },
+            "required": ["collection", "note_id"]
+        }
+    },
+    {
+        "name": "brain_search",
+        "description": "Search across ALL Digital Brain collections by keyword. Use to find notes when collection is unknown.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "query": {"type": "STRING", "description": "Search terms"},
+                "n_results": {"type": "INTEGER", "description": "Results count (default: 8)"}
+            },
+            "required": ["query"]
+        }
+    },
 ]
 

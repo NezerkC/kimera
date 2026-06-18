@@ -28,7 +28,7 @@ PIP_INSTALL = [sys.executable, "-m", "pip", "install", "--upgrade"]
 # ── Dependency map: module → pip package name ─────────────────────────────
 
 CORE_DEPS: dict[str, str] = {
-    "PyQt6": "PyQt6>=6.6.0",
+    "flet": "flet>=0.22.0",
     "sounddevice": "sounddevice>=0.4.6",
     "numpy": "numpy>=1.26.0",
 }

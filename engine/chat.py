@@ -180,6 +180,16 @@ class JarvisChat:
         now = datetime.now()
         time_str = now.strftime("%A, %B %d, %Y — %I:%M %p")
 
+        # Load Digital Brain context
+        brain_str = ""
+        try:
+            from memory import brain_manager as brain
+            brain_str = brain.format_for_prompt(max_notes=15)
+        except ImportError:
+            brain_str = ""
+        except Exception:
+            brain_str = ""
+
         cfg = load_config()
         selected = cfg.get("selected_provider", "gemini")
         model_name = get_model(selected)
@@ -191,6 +201,8 @@ class JarvisChat:
         ]
         if mem_str:
             parts.append(mem_str)
+        if brain_str:
+            parts.append(brain_str)
         parts.append(sys_prompt)
         return "\n".join(parts)
 

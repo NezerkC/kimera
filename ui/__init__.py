@@ -1,3 +1,3 @@
-from .main_window import JarvisUI
+from .flet_main import JarvisUI
 
 __all__ = ["JarvisUI"]

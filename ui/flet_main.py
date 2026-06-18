@@ -1,0 +1,140 @@
+import flet as ft
+from ui.theme import Theme as C
+import time
+
+from ui.components.sys_monitor import SysMonitor
+from ui.components.activity_panel import ActivityPanel
+
+class DummyRoot:
+    def __init__(self, app_runner):
+        self._runner = app_runner
+    def mainloop(self):
+        self._runner()
+
+class DummyHUD:
+    def push_audio_chunk(self, chunk: bytes):
+        pass
+
+class JarvisUI:
+    def __init__(self, face_path: str = None):
+        self.face_path = face_path
+        self.on_provider_changed = None
+        self.on_text_command = None
+        self.page: ft.Page = None
+        self.root = DummyRoot(self._run_app)
+        self.hud = DummyHUD()
+        self._log_messages = []
+        
+        self.sys_monitor = SysMonitor()
+        self.activity_panel = ActivityPanel()
+        self.chat_log = ft.ListView(expand=True, spacing=4, auto_scroll=True)
+        self.chat_input = ft.TextField(
+            hint_text="Escribe un comando...", 
+            expand=True,
+            border_color=C.BORDER,
+            focused_border_color=C.PRI,
+            color=C.TEXT,
+            on_submit=self._on_text_submit
+        )
+
+    def _run_app(self):
+        ft.app(target=self._main)
+
+    def _main(self, page: ft.Page):
+        self.page = page
+        page.title = "J.A.R.V.I.S — MARK XL (Flet)"
+        page.theme_mode = ft.ThemeMode.DARK
+        page.bgcolor = C.BG
+        page.window_min_width = 820
+        page.window_min_height = 580
+        page.padding = 0
+
+        # Load backlog messages
+        for msg in self._log_messages:
+            self._add_log_ui(msg)
+
+        header = ft.Container(
+            height=54,
+            bgcolor=C.DARK,
+            border=ft.Border(bottom=ft.BorderSide(1, C.BORDER_B)),
+            padding=ft.padding.symmetric(horizontal=16),
+            content=ft.Row([
+                ft.Text("MARK XL", color=C.ACC, size=11),
+                ft.Container(expand=True),
+                ft.Column([
+                    ft.Text("J.A.R.V.I.S", size=20, weight=ft.FontWeight.BOLD, color=C.PRI),
+                    ft.Text("Just A Rather Very Intelligent System", size=11, color=C.PRI_DIM)
+                ], alignment=ft.MainAxisAlignment.CENTER, spacing=0),
+                ft.Container(expand=True),
+                ft.IconButton(icon="settings", icon_color=C.TEXT_MED)
+            ])
+        )
+
+        chat_console = ft.Column([
+            ft.Container(
+                bgcolor=C.PANEL,
+                border_radius=8,
+                padding=10,
+                expand=True,
+                content=self.chat_log
+            ),
+            ft.Row([
+                self.chat_input,
+                ft.IconButton(icon="send", icon_color=C.PRI, on_click=lambda e: self._on_text_submit(e))
+            ])
+        ], expand=True)
+
+        body = ft.Row([
+            self.sys_monitor,
+            ft.Container(
+                expand=True,
+                padding=16,
+                content=ft.Column([
+                    self.activity_panel,
+                    ft.Divider(color=C.BORDER),
+                    chat_console
+                ], expand=True)
+            )
+        ], expand=True, spacing=0)
+
+        page.add(ft.Column([header, body], expand=True, spacing=0))
+        page.update()
+
+    def wait_for_api_key(self):
+        time.sleep(1)
+
+    def write_log(self, text: str):
+        self._log_messages.append(text)
+        if self.page:
+            self._add_log_ui(text)
+            try:
+                self.page.update()
+            except Exception:
+                pass
+
+    def _add_log_ui(self, text: str):
+        color = C.TEXT_MED
+        if text.startswith("SYS:"):
+            color = C.ACC
+        elif text.startswith("USER:"):
+            color = C.GREEN
+        elif text.startswith("JARVIS:"):
+            color = C.PRI
+        
+        self.chat_log.controls.append(ft.Text(text, color=color, size=13))
+
+    def set_activity_state(self, state: str):
+        self.activity_panel.set_state(state)
+
+    def _on_text_submit(self, e):
+        text = self.chat_input.value.strip()
+        if not text:
+            return
+        self.write_log(f"USER: {text}")
+        self.chat_input.value = ""
+        self.chat_input.focus()
+        self.page.update()
+        
+        if self.on_text_command:
+            # We trigger the command handler asynchronously to not block the UI
+            pass # TODO: Connect to backend logic

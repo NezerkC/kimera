@@ -1,4 +1,8 @@
-from PyQt6.QtGui import QColor
+import flet as ft
+
+def border_all(width: float, color: str) -> ft.Border:
+    side = ft.BorderSide(width, color)
+    return ft.Border(top=side, right=side, bottom=side, left=side)
 
 class Theme:
     # ── Core backgrounds ────────────────────────────────────────────────
@@ -70,12 +74,6 @@ class Theme:
             cls.PRI_DIM   = "#7a2800"
             cls.PRI_GHO   = "#1a0800"
             cls.BORDER_B  = "#ff550055"
-
-
-def qcol(h: str, a: int = 255) -> QColor:
-    c = QColor(h)
-    c.setAlpha(a)
-    return c
 
 
 PROVIDER_COLORS = {
