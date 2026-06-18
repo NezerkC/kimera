@@ -133,15 +133,15 @@ class JarvisUI:
             self._settings_dialog = SettingsDialog(page=self.page)
         self._settings_dialog.open()
 
-    def _on_text_submit(self, e):
+    async def _on_text_submit(self, e):
         text = self.chat_input.value.strip()
         if not text:
             return
         self.write_log(f"USER: {text}")
         self.chat_input.value = ""
-        self.chat_input.focus()
+        await self.chat_input.focus_async()
         self.page.update()
         
         if self.on_text_command:
-            # We trigger the command handler asynchronously to not block the UI
-            pass # TODO: Connect to backend logic
+            self.set_activity_state("PENSANDO")
+            self.on_text_command(text)
