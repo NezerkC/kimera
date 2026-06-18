@@ -14,17 +14,21 @@ logger = logging.getLogger(__name__)
 _mcp_manager = None
 _mcp_initialized = False
 
-def _uppercase_types(schema: dict) -> dict:
+def _clean_mcp_schema(schema: dict) -> dict:
+    """Convert MCP JSON Schema → Gemini-safe schema (uppercase types, strip $schema)."""
     if not isinstance(schema, dict):
         return schema
     out = {}
     for k, v in schema.items():
+        # Strip JSON Schema fields that google-genai SDK rejects
+        if k in ("$schema", "$id"):
+            continue
         if k == "type" and isinstance(v, str):
             out[k] = v.upper()
         elif isinstance(v, dict):
-            out[k] = _uppercase_types(v)
+            out[k] = _clean_mcp_schema(v)
         elif isinstance(v, list):
-            out[k] = [_uppercase_types(i) for i in v]
+            out[k] = [_clean_mcp_schema(i) for i in v]
         else:
             out[k] = v
     return out
@@ -76,7 +80,7 @@ async def init_mcp_servers(ui: Any):
             continue
             
         raw_schema = t.get("inputSchema", {})
-        parameters = _uppercase_types(raw_schema)
+        parameters = _clean_mcp_schema(raw_schema)
         if "type" not in parameters:
             parameters["type"] = "OBJECT"
             

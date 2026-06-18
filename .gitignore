@@ -17,6 +17,7 @@ secrets.json
 # --- User Data & Memory ---
 # Dynamically saved user long-term memory, personality profiles, and interaction logs.
 memory/*.json
+memory/vector_store/
 !memory/config_manager.py # Ensure config manager script itself is NOT ignored
 logs/
 *.log
@@ -73,6 +74,7 @@ pip-log.txt
 pip-delete-this-directory.txt
 
 # --- OpenCode / Omo Configuration ---
+.atl/
 .omo/
 .opencode/
 .pytest_cache/

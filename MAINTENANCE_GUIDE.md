@@ -83,6 +83,46 @@
 
 ---
 
+## 2b. Separación de Capas: Services vs Actions vs Tools
+
+Una fuente común de confusión en el proyecto. Cada capa tiene un rol específico:
+
+```
+┌──────────────────────────────────────────────────┐
+│                    TOOLS                          │  ← Bridge LLM ↔ Sistema
+│  tools/declarations.py      (schemas para LLM)    │
+│  tools/chat_tools/*.py      (BaseTool impls)      │
+│  tools/registry.py          (auto-descubrimiento) │
+├──────────────────┬───────────────────────────────┤
+│    ACTIONS       │          SERVICES              │
+│   (directas)     │      (dominio complejo)        │
+├──────────────────┴───────────────────────────────┤
+│  actions/*.py              services/*/             │
+│  · browser_control.py      · email/gmail_client   │
+│  · file_controller.py      · git/git_client       │
+│  · screen_processor.py     · skills/manager.py    │
+│  · web_search.py           · mcp/integration.py   │
+│  · weather_report.py       · database/             │
+│  · etc.                    · docker/, media/ etc.  │
+└──────────────────────────────────────────────────┘
+```
+
+| Capa | Rol | Estado | Ejemplos |
+|------|-----|--------|----------|
+| **`actions/`** | Operaciones directas, 1 archivo = 1 acción | Sin estado, sin auth | `browser_control.py`, `web_search.py`, `file_controller.py` |
+| **`services/`** | Lógica de dominio compleja, clients externos | Stateful, `is_available()`, auth | `email/gmail_client.py`, `skills/manager.py`, `mcp/integration.py` |
+| **`tools/`** | Bridge LLM ↔ Sistema. Solo traduce parámetros | Sin estado, llama actions/services | `chat_tools/*.py`, `declarations.py`, `registry.py` |
+
+### Reglas
+
+1. **`tools/chat_tools/` NO tiene lógica de negocio** — solo valida args y delega a actions/services
+2. **`actions/` NO importa `services/` directamente** — la tool es el bridge
+3. **`services/` NO importa `tools/`** — es al revés (tools importa services)
+4. **Si una action necesita estado o auth → es un service**, no una action
+5. **Si un service es invocado por una sola tool y es trivial → puede ser action**
+
+---
+
 ## 3. Arquitectura y Dependencias
 
 ### Mapa de Dependencias Críticas
@@ -177,18 +217,25 @@ git push origin fix/descripcion-del-cambio
 
 ```
 WORKFLOW_ORDER:
+0. LEER: AGENTS.md (instrucciones específicas del proyecto)
 1. LEER: MAINTENANCE_GUIDE.md (este archivo)
-2. LEER: PLAN_REFACTOR.md (si aplica)
-3. RECOVER: ejecutar `node bin/eoc-script.js orchestrator-state recover --json`
-4. ANALYZE: grep/glob para entender contexto
-5. PLAN: verificar que el cambio no rompe dependencias
-6. IMPLEMENT: cambios pequeños y verificables
-7. TEST: python -m pytest tests/ -v --tb=short
-8. COMMIT: solo si tests pasan
-9. REPORT: resumir cambios, impacto, y riesgo residual
+2. DETECT: tipo de cambio (feat/fix/refactor/docs/chore/security/release)
+   - feat/security → SDD obligatorio (/sdd-new)
+   - refactor → SDD recomendado
+   - fix/docs/chore → SDD opcional
+3. ANALYZE: grep/glob para entender contexto actual
+4. PLAN: verificar que el cambio no rompe dependencias
+5. IMPLEMENT: cambios pequeños y verificables
+6. TEST: python -m pytest tests/ -v --tb=short
+7. COMMIT: solo si tests pasan, conventional commit format
+8. RELEASE? si el cambio completa un hito del changelog:
+   - git tag -a v<semver> -m "v<semver>: <descripción>"
+   - git push origin v<semver>
+9. MEMORIZE: guardar decisiones clave en Engram
+10. REPORT: resumir cambios, impacto, y riesgo residual
 
 CRITICAL_FILES (no modificar sin permiso explícito):
-- tools/declarations.py → rompe tool definitions de todos los providers
+- tools/declarations.py → rompe tool definitions de TODOS los providers
 - tools/registry.py → rompe la carga automática y ejecución de tools
 - tools/chat_tools/ → contiene las implementaciones individuales de tools
 - main.py → rompe engine lifecycle
@@ -783,6 +830,79 @@ docker-compose run --rm dev python -m pytest tests/
 
 ---
 
-> **Última actualización:** 2026-06-04  
+---
+
+## 13. Release Flow & Versioning
+
+### Política de Versionado
+
+El proyecto usa **Semantic Versioning (SemVer)**: `v<MAJOR>.<MINOR>.<PATCH>`
+
+| Componente | Cuándo incrementar | Ejemplo |
+|-----------|-------------------|---------|
+| **MAJOR** | Breaking changes (cambia API de tools, providers, o formato de config) | `v2.0.0` |
+| **MINOR** | Nuevas features backward-compatible | `v1.3.0` |
+| **PATCH** | Bug fixes backward-compatible | `v1.2.2` |
+
+### Cuándo crear un Release
+
+- Se completó un hito documentado en el changelog del `readme.md`
+- Los cambios están mergeados en `main`
+- Todos los tests pasan: `python -m pytest tests/ -v --tb=short`
+- El changelog se actualizó con los cambios del release
+
+### Cómo crear un Release Tag
+
+```bash
+# Tag anotado (SIEMPRE usar -a, nunca tags ligeros)
+git tag -a v1.2.1 -m "v1.2.1: LM Studio CLI, autostart, auto-save, Linux soporte nativo"
+
+# Subir el tag al remoto
+git push origin v1.2.1
+```
+
+### Detección de Tipo para Releases
+
+Cada cambio debe identificar su tipo ANTES de empezar:
+
+```
+¿El cambio agrega funcionalidad nueva?         → feat  → SDD obligatorio
+¿El cambio corrige un bug?                     → fix   → SDD opcional
+¿El cambio reorganiza código?                  → refactor → SDD recomendado
+¿El cambio solo toca documentación?            → docs  → SDD no necesario
+¿El cambio actualiza dependencias/CI/config?   → chore → SDD no necesario
+¿El cambio mejora seguridad?                   → security → SDD obligatorio
+```
+
+### Ramas y Flujo
+
+```
+main
+  ├── feat/nueva-funcionalidad    → commit feat: → PR → main
+  ├── fix/correccion              → commit fix:  → PR → main
+  ├── refactor/mejora             → commit refactor: → PR → main
+  ├── security/parche             → commit security: → PR → main
+  └── docs/actualizacion          → commit docs: → PR → main
+
+Cuando main acumula hitos suficientes → git tag v<semver>
+```
+
+### Integración con SDD
+
+Para cambios **feat** y **security**:
+
+```
+/sdd-new <nombre>   → Proposal
+/sdd-ff <nombre>    → Spec → Design → Tasks
+/sdd-continue       → Apply
+/sdd-verify         → Verify
+/sdd-archive        → Archive
+
+Luego: commit con conventional commit → PR → main → tag si aplica
+```
+
+---
+
+> **Última actualización:** 2026-06-15  
 > **Mantenido por:** El equipo de desarrollo de MARK XL  
 > **Para reportar problemas:** Abrir issue en el repositorio

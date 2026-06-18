@@ -20,6 +20,7 @@ from engine.audio import (
     _transcribe_audio
 )
 from engine.live import _load_system_prompt
+from engine.modes import ModeManager, ChatMode
 
 logger = logging.getLogger(__name__)
 
@@ -36,10 +37,22 @@ class JarvisChat:
         self.voice_enabled = self.cfg.get("voice_wrapper_enabled", False)
         self._is_playing_tts = False
         self.router = SmartRouter()
+        self.mode_manager = ModeManager()
 
     def _on_text_command(self, text: str):
         if not self._loop or engine_stop.is_set():
             return
+
+        # ── Mode switching ────────────────────────────────────────
+        detected = self.mode_manager.detect(text)
+        if detected != self.mode_manager.mode:
+            self.mode_manager.reset()
+            self.mode_manager.mode = detected
+            self.mode_manager.phase = self.mode_manager.initial_phase()
+            msg = self._mode_activated_message(detected)
+            self.ui.write_log(msg)
+            return
+
         asyncio.run_coroutine_threadsafe(self._process_message(text), self._loop)
 
     async def _process_message(self, text: str, from_voice: bool = False) -> str | None:
@@ -62,6 +75,10 @@ class JarvisChat:
 
         response_content = None
         try:
+            # ── Mode routing ────────────────────────────────────────
+            if self.mode_manager.mode != ChatMode.NORMAL:
+                return await self._route_by_mode(text)
+
             if not self._history:
                 sys_prompt = self._build_chat_system_prompt()
                 self._history.append(Message(role="system", content=sys_prompt))
@@ -176,6 +193,109 @@ class JarvisChat:
             parts.append(mem_str)
         parts.append(sys_prompt)
         return "\n".join(parts)
+
+    # ── Mode system: helpers ────────────────────────────────────────────
+
+    def _mode_activated_message(self, mode: ChatMode) -> str:
+        msgs = {
+            ChatMode.NORMAL: "Modo NORMAL activado.",
+            ChatMode.PLAN: (
+                "━━━ 🎯 Modo PLAN activado ━━━\n"
+                "Describí tu objetivo. Voy a investigar, proponer un plan, "
+                "esperar tu aprobación, y ejecutarlo paso a paso.\n"
+                "Usá /normal para volver al modo normal."
+            ),
+            ChatMode.ORCHESTRATE: (
+                "━━━ 🧠 Modo ORCHESTRATE activado ━━━\n"
+                "Dame un objetivo complejo. Lo divido en sub-tareas, las ejecuto "
+                "en paralelo donde sea posible, y sintetizo los resultados.\n"
+                "Usá /normal para volver al modo normal."
+            ),
+            ChatMode.REVIEW: (
+                "━━━ 🔍 Modo REVIEW activado ━━━\n"
+                "Decime qué archivos o código querés revisar. Voy a analizar, "
+                "reportar issues (CRITICAL/WARNING/SUGGESTION) y ofrecer correcciones.\n"
+                "Usá /normal para volver al modo normal."
+            ),
+        }
+        m = msgs.get(mode, f"Modo {mode.value} activado.")
+        self.ui.write_log(m)
+        return m
+
+    def _make_mode_message(self, role: str, content: str) -> Message:
+        """Create a Message with mode context marker."""
+        return Message(role=role, content=content)
+
+    async def _mode_call(self,
+                         prompt_override: str | None = None,
+                         max_turns: int = 10) -> Message:
+        """Call the provider with mode-specific system prompt injected.
+
+        Instead of appending to the main _history, this builds a focused
+        message chain: base mode context + mode prompt header + user text.
+        The mode handlers manage their own history flow.
+        """
+        # Build a system message with the mode context
+        mode_header = self.mode_manager.get_mode_prompt_header()
+        mode_prompt = prompt_override or self.mode_manager.get_prompt() or ""
+
+        sys_content = (
+            f"{mode_header}\n"
+            f"{mode_prompt}\n\n"
+            f"[CORE IDENTITY]\n"
+            f"{_load_system_prompt()}"
+        )
+        sys_msg = Message(role="system", content=sys_content)
+
+        # Collect user messages from _history since last mode system message
+        user_msgs = [m for m in self._history if m.role in ("user", "assistant", "tool")]
+
+        messages = [sys_msg] + user_msgs
+
+        # Route through SmartRouter for model selection
+        last_user = next(
+            (m.content for m in reversed(self._history) if m.role == "user"),
+            "",
+        )
+        cfg = load_config()
+        selected_prov = cfg.get("selected_provider", "gemini")
+        new_model = get_model(selected_prov)
+        routed_model = self.router.select(last_user, selected_prov, new_model)
+        self.provider.model = routed_model
+        if hasattr(self.provider, 'config') and hasattr(self.provider.config, 'model'):
+            self.provider.config.model = routed_model
+
+        return await self.provider.tool_chat_loop(
+            messages=messages,
+            tools=TOOL_DECLARATIONS,
+            tool_implementations=TOOL_IMPLEMENTATIONS,
+            max_turns=max_turns,
+        )
+
+    async def _route_by_mode(self, text: str) -> str | None:
+        """Route message to the active mode handler."""
+        from engine.modes import plan_mode, orchestrate_mode, review_mode
+
+        handlers = {
+            ChatMode.PLAN: plan_mode.handle,
+            ChatMode.ORCHESTRATE: orchestrate_mode.handle,
+            ChatMode.REVIEW: review_mode.handle,
+        }
+        handler = handlers.get(self.mode_manager.mode)
+        if handler is None:
+            self.ui.write_log(f"ERR: Unknown mode {self.mode_manager.mode}")
+            return None
+
+        try:
+            result = await handler(self, text)
+            if result:
+                self.ui.write_log(result)
+            return result
+        except Exception as e:
+            logger.exception("Mode handler error")
+            err_msg = f"ERR en modo {self.mode_manager.mode.value}: {e}"
+            self.ui.write_log(err_msg)
+            return err_msg
 
     async def _voice_loop(self):
         logger.info("Starting microphone listener...")

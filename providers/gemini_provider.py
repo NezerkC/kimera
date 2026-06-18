@@ -78,12 +78,25 @@ class GeminiProvider(BaseProvider):
 
         tools_defs = config_overrides.get("tools", [])
 
+        # Strip JSON Schema fields that google-genai SDK rejects
+        def _clean_decl(decl: dict) -> dict:
+            params = decl.get("parameters", {})
+            if isinstance(params, dict):
+                params.pop("$schema", None)
+            return decl
+
+        if tools_defs:
+            clean = [_clean_decl(d) for d in tools_defs]
+            gemini_tools = [types.Tool(function_declarations=clean)]
+        else:
+            gemini_tools = None
+
         live_config = types.LiveConnectConfig(
             response_modalities=["AUDIO"],
             output_audio_transcription={},
             input_audio_transcription={},
             system_instruction=system_instruction,
-            tools=[{"function_declarations": tools_defs}] if tools_defs else None,
+            tools=gemini_tools,
             session_resumption=types.SessionResumptionConfig(),
             speech_config=types.SpeechConfig(
                 voice_config=types.VoiceConfig(
@@ -104,10 +117,16 @@ class GeminiProvider(BaseProvider):
     # ── Chat (text only, no audio) ─────────────────────────────────────
 
     def _gemini_tools_from_declarations(self, tools: list[dict] | None):
-        """Convert our tool declarations to Gemini function_declarations format."""
+        """Convert our tool declarations to types.Tool objects."""
         if not tools:
             return None
-        return [{"function_declarations": tools}]
+        cleaned = []
+        for d in tools:
+            params = d.get("parameters", {})
+            if isinstance(params, dict):
+                params.pop("$schema", None)
+            cleaned.append(d)
+        return [types.Tool(function_declarations=cleaned)]
 
     def _message_to_gemini_content(self, msg: Message) -> dict:
         """Convert our Message to Gemini content format."""

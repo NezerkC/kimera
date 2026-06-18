@@ -34,6 +34,8 @@ from ui.wave_canvas import WaveCanvas
 from ui.config_toolbar import _OR_FREE_MODELS, _populate_or_combo, _COMBO_STYLE
 from ui.components.settings_panel import SettingsPanel
 from ui.components.chat_bar import ChatBarWidget
+from ui.components.lucide_icons import get_lucide_icon
+from PyQt6.QtWidgets import QStackedWidget, QMenu, QWidgetAction
 from providers.lmstudio_control import (
     find_lmstudio_path, get_downloaded_models,
     launch_lmstudio, quit_lmstudio,
@@ -381,6 +383,92 @@ class MainWindow(QMainWindow):
         lay.addLayout(mid)
         lay.addStretch()
 
+        # --- Top Right Icons (MCP & Rate Limits) ---
+        top_icons_lay = QHBoxLayout()
+        top_icons_lay.setSpacing(8)
+        
+        self.mcp_btn = QPushButton()
+        self.mcp_btn.setIcon(get_lucide_icon("plug", C.TEXT_MED))
+        self.mcp_btn.setFixedSize(32, 32)
+        self.mcp_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.mcp_btn.setStyleSheet(f"QPushButton {{ background: transparent; border: none; border-radius: 8px; }} QPushButton:hover {{ background: {C.PANEL2}; }}")
+        
+        # MCP Popover Menu
+        self._mcp_menu = QMenu(self)
+        self._mcp_menu.setStyleSheet(f"QMenu {{ background-color: {C.DARK}; color: {C.TEXT}; border: 1px solid {C.BORDER_B}; padding: 8px; }}")
+        mcp_widget = QWidget()
+        mcp_lay = QVBoxLayout(mcp_widget)
+        mcp_lay.setContentsMargins(5,5,5,5)
+        mcp_title = QLabel("Servidores MCP Activos")
+        mcp_title.setStyleSheet(f"color: {C.PRI}; font-weight: bold; font-size: 10pt;")
+        mcp_lay.addWidget(mcp_title)
+        
+        for srv in ["everything", "grep_app", "websearch"]:
+            srv_row = QHBoxLayout()
+            srv_lbl = QLabel(srv)
+            srv_lbl.setStyleSheet(f"color: {C.TEXT};")
+            srv_toggle = QPushButton("ON")
+            srv_toggle.setFixedSize(30, 20)
+            srv_toggle.setStyleSheet(f"background: {C.GREEN}; color: #000; font-size: 8pt; font-weight: bold; border-radius: 10px;")
+            srv_row.addWidget(srv_lbl)
+            srv_row.addStretch()
+            srv_row.addWidget(srv_toggle)
+            mcp_lay.addLayout(srv_row)
+            
+        wa_mcp = QWidgetAction(self)
+        wa_mcp.setDefaultWidget(mcp_widget)
+        self._mcp_menu.addAction(wa_mcp)
+        self.mcp_btn.setMenu(self._mcp_menu)
+        top_icons_lay.addWidget(self.mcp_btn)
+
+        self.rate_limit_btn = QPushButton()
+        self.rate_limit_btn.setIcon(get_lucide_icon("timer", C.TEXT_MED))
+        self.rate_limit_btn.setFixedSize(32, 32)
+        self.rate_limit_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.rate_limit_btn.setStyleSheet(f"QPushButton {{ background: transparent; border: none; border-radius: 8px; }} QPushButton:hover {{ background: {C.PANEL2}; }}")
+        
+        self._rate_menu = QMenu(self)
+        self._rate_menu.setStyleSheet(f"QMenu {{ background-color: {C.DARK}; color: {C.TEXT}; border: 1px solid {C.BORDER_B}; padding: 8px; }}")
+        
+        # Rate Limits Popover UI
+        stats_widget = QWidget()
+        stats_lay = QVBoxLayout(stats_widget)
+        stats_lay.setContentsMargins(5,5,5,5)
+        
+        self.lbl_model_rate = QLabel("Modelo: nvidia/nemotron-3...")
+        self.lbl_model_rate.setStyleSheet(f"color: {C.PRI}; font-weight: bold; font-size: 9pt; padding-bottom: 4px;")
+        stats_lay.addWidget(self.lbl_model_rate)
+        
+        def _stat(key, val, color=C.TEXT):
+            row = QHBoxLayout()
+            lbl_k = QLabel(key)
+            lbl_k.setFont(QFont("Segoe UI", 9))
+            lbl_k.setStyleSheet(f"color: {C.TEXT_DIM};")
+            lbl_v = QLabel(str(val))
+            lbl_v.setFont(QFont("Segoe UI", 9, QFont.Weight.Bold))
+            lbl_v.setStyleSheet(f"color: {color};")
+            row.addWidget(lbl_k)
+            row.addStretch()
+            row.addWidget(lbl_v)
+            return row
+            
+        stats_lay.addLayout(_stat("Tokens Ocupados:", "2,304", C.ACC))
+        stats_lay.addLayout(_stat("Tokens Libres:", "128,768", C.GREEN))
+        stats_lay.addLayout(_stat("Tokens Máximos:", "131,072"))
+        stats_lay.addLayout(_stat("Velocidad (t/s):", "84 t/s"))
+        stats_lay.addSpacing(4)
+        stats_lay.addLayout(_stat("Costo Estimado:", "$0.0012", C.PRI))
+        
+        wa = QWidgetAction(self)
+        wa.setDefaultWidget(stats_widget)
+        self._rate_menu.addAction(wa)
+        self.rate_limit_btn.setMenu(self._rate_menu)
+        
+        top_icons_lay.addWidget(self.rate_limit_btn)
+        lay.addLayout(top_icons_lay)
+        lay.addSpacing(16)
+        # -------------------------------------------
+
         right_col = QVBoxLayout(); right_col.setSpacing(2)
         self._clock_lbl = QLabel("00:00:00")
         self._clock_lbl.setFont(QFont("Segoe UI", 16, QFont.Weight.Bold))
@@ -575,15 +663,36 @@ class MainWindow(QMainWindow):
         hud_col.addLayout(audio_btns)
 
         hud_col.addStretch()
-        console_lay.addLayout(hud_col, stretch=4)
+        # Ensure HUD doesn't steal too much space
+        console_lay.addLayout(hud_col, stretch=2)
 
         # --- Columna Derecha: Consola de Chat y Comandos ---
         chat_col = QVBoxLayout()
         chat_col.setSpacing(6)
 
         chat_col.addWidget(_sec("CONSOLA DE ACTIVIDAD (LOG)"))
+        
+        self.chat_stack = QStackedWidget()
+        
+        # 1. Empty State
+        empty_widget = QWidget()
+        empty_lay = QVBoxLayout(empty_widget)
+        empty_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        
+        title_empty = QLabel("¿Qué vamos a hacer hoy?")
+        title_empty.setFont(QFont("Segoe UI", 24, QFont.Weight.Bold))
+        title_empty.setStyleSheet(f"color: {C.WHITE}; background: transparent;")
+        title_empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        title_empty.setWordWrap(True)
+        empty_lay.addWidget(title_empty)
+        
+        # 2. Log Widget
         self._log = LogWidget()
-        chat_col.addWidget(self._log, stretch=1)
+        
+        self.chat_stack.addWidget(empty_widget)
+        self.chat_stack.addWidget(self._log)
+        
+        chat_col.addWidget(self.chat_stack, stretch=1)
 
         sep_chat1 = QFrame(); sep_chat1.setFrameShape(QFrame.Shape.HLine)
         sep_chat1.setStyleSheet(f"color: {C.BORDER}; margin: 2px 0;")
@@ -596,10 +705,8 @@ class MainWindow(QMainWindow):
         self._chat_bar.tool_command_requested.connect(self._insert_tool_cmd)
         self._chat_bar.provider_changed.connect(self._switch_provider)
         self._chat_bar.permissions_requested.connect(self._show_permissions)
-        
         # Link aliases
-        self._llm_toggle_btn = self._chat_bar.llm_toggle_btn
-        self._llm_toggle_btn.clicked.connect(self._toggle_llm_state)
+        # (El toggle de LLM fue removido de la UI para simplificar el rediseño)
         
         self._right_model_combo = self._chat_bar.model_combo
         self._right_model_combo.currentIndexChanged.connect(self._on_right_model_changed)

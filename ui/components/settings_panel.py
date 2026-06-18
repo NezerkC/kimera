@@ -189,18 +189,47 @@ class SettingsPanel(QWidget):
         sec.add_widget(self._lbl("🔑 Gemini API Key", 8, True, C.ACC))
         self._gemini_key_input = self._input(
             cfg.get("gemini_api_key", ""),
-            "Gemini API Key...",
+            "API Key...",
             echo_password=True,
         )
-        sec.add_widget(self._gemini_key_input)
         gem_row = QHBoxLayout()
         gem_row.setSpacing(4)
-        self._save_gemini_btn = self._btn("Save", C.GREEN, h=22, w=60)
+        gem_row.addWidget(self._gemini_key_input, stretch=2)
+        self._save_gemini_btn = self._btn("Save", C.GREEN, h=26, w=50)
         self._save_gemini_btn.clicked.connect(self._save_gemini_key)
-        self._gemini_status = self._lbl("", 7, color=C.TEXT_DIM)
-        gem_row.addWidget(self._save_gemini_btn)
-        gem_row.addWidget(self._gemini_status, stretch=1)
+        gem_row.addWidget(self._save_gemini_btn, stretch=0)
         sec.add_layout(gem_row)
+        
+        self._gemini_status = self._lbl("", 7, color=C.TEXT_DIM)
+        sec.add_widget(self._gemini_status)
+        
+        sec.add_widget(self._lbl("Gemini Models", 8, True, C.ACC))
+        self._gemini_model_combo = self._combo()
+        gem_models = [
+            ("gemini-2.5-flash", "Gemini 2.5 Flash"),
+            ("gemini-2.5-pro", "Gemini 2.5 Pro"),
+            ("gemini-2.0-flash", "Gemini 2.0 Flash"),
+            ("gemini-2.0-flash-lite", "Gemini 2.0 Flash Lite"),
+            ("gemini-1.5-flash", "Gemini 1.5 Flash"),
+        ]
+        saved_gem = get_model("gemini") or "gemini-2.5-flash"
+        for mid, mname in gem_models:
+            self._gemini_model_combo.addItem(mname, mid)
+        for i in range(self._gemini_model_combo.count()):
+            if self._gemini_model_combo.itemData(i) == saved_gem:
+                self._gemini_model_combo.setCurrentIndex(i)
+                break
+        
+        gem_mod_row = QHBoxLayout()
+        gem_mod_row.setSpacing(4)
+        gem_mod_row.addWidget(self._gemini_model_combo, stretch=2)
+        self._save_gemini_model_btn = self._btn("Apply", C.ACC, h=26, w=50)
+        self._save_gemini_model_btn.clicked.connect(self._save_gemini_model)
+        gem_mod_row.addWidget(self._save_gemini_model_btn, stretch=0)
+        sec.add_layout(gem_mod_row)
+        
+        self._gemini_model_status = self._lbl("", 7, color=C.TEXT_DIM)
+        sec.add_widget(self._gemini_model_status)
 
         sec.add_widget(self._sep())
 
@@ -208,31 +237,33 @@ class SettingsPanel(QWidget):
         sec.add_widget(self._lbl("🔑 OpenRouter API Key", 8, True, C.ACC))
         self._openrouter_key_input = self._input(
             cfg.get("openrouter_api_key", ""),
-            "OpenRouter API Key...",
+            "API Key...",
             echo_password=True,
         )
-        sec.add_widget(self._openrouter_key_input)
         or_save_row = QHBoxLayout()
         or_save_row.setSpacing(4)
-        self._save_or_btn = self._btn("Save", C.GREEN, h=22, w=60)
+        or_save_row.addWidget(self._openrouter_key_input, stretch=2)
+        self._save_or_btn = self._btn("Save", C.GREEN, h=26, w=50)
         self._save_or_btn.clicked.connect(self._save_openrouter_key)
-        self._or_status = self._lbl("", 7, color=C.TEXT_DIM)
-        or_save_row.addWidget(self._save_or_btn)
-        or_save_row.addWidget(self._or_status, stretch=1)
+        or_save_row.addWidget(self._save_or_btn, stretch=0)
         sec.add_layout(or_save_row)
+        
+        self._or_status = self._lbl("", 7, color=C.TEXT_DIM)
+        sec.add_widget(self._or_status)
 
         sec.add_widget(self._lbl("Free Models", 8, True, C.GREEN))
         self._or_model_combo = self._combo()
         _populate_or_combo(self._or_model_combo, get_model("openrouter"))
-        sec.add_widget(self._or_model_combo)
         or_model_row = QHBoxLayout()
         or_model_row.setSpacing(4)
-        self._save_or_model_btn = self._btn("Apply", C.GREEN, h=22, w=60)
+        or_model_row.addWidget(self._or_model_combo, stretch=2)
+        self._save_or_model_btn = self._btn("Apply", C.GREEN, h=26, w=50)
         self._save_or_model_btn.clicked.connect(self._save_or_model)
-        self._or_model_status = self._lbl("", 7, color=C.TEXT_DIM)
-        or_model_row.addWidget(self._save_or_model_btn)
-        or_model_row.addWidget(self._or_model_status, stretch=1)
+        or_model_row.addWidget(self._save_or_model_btn, stretch=0)
         sec.add_layout(or_model_row)
+        
+        self._or_model_status = self._lbl("", 7, color=C.TEXT_DIM)
+        sec.add_widget(self._or_model_status)
 
         sec.add_widget(self._sep())
 
@@ -591,6 +622,27 @@ class SettingsPanel(QWidget):
     # ══════════════════════════════════════════════════════════════════
     # PROVIDER ACTIONS
     # ══════════════════════════════════════════════════════════════════
+
+    def _save_gemini_model(self):
+        model_id = self._gemini_model_combo.currentData()
+        if model_id:
+            set_model(model_id, "gemini")
+            self._gemini_model_status.setText(f"✓ {model_id}")
+            self._gemini_model_status.setStyleSheet(f"color: {C.GREEN}; background: transparent;")
+            # Sync right combo if present
+            if hasattr(self._main_win, '_right_model_combo'):
+                right_combo = self._main_win._right_model_combo
+                right_combo.blockSignals(True)
+                for i in range(right_combo.count()):
+                    if right_combo.itemData(i) == model_id:
+                        right_combo.setCurrentIndex(i)
+                        break
+                right_combo.blockSignals(False)
+            # Trigger engine restart
+            cfg = load_config()
+            provider = cfg.get("selected_provider", "gemini")
+            if hasattr(self._main_win, '_on_provider_changed') and self._main_win._on_provider_changed:
+                self._main_win._on_provider_changed(provider)
 
     def _save_gemini_key(self):
         key = self._gemini_key_input.text().strip()

@@ -35,6 +35,12 @@ class Theme:
 
     # ── Misc ─────────────────────────────────────────────────────────────
     BAR_BG    = "#1a1a1a"   # Progress bar background
+    
+    # ── Command Bar & UI Cards ───────────────────────────────────────────
+    CMD_BAR_BG = "#0f1115"  # Darkest background for the floating command bar
+    CHIP_BG    = "#ffffff0a" # Semi-transparent white for chips (approx 4% opacity)
+    CHIP_HOVER = "#ffffff1a" # Semi-transparent hover para chips
+    CHIP_BORDER = "#ffffff14" # Borde sutil
 
     @classmethod
     def set_provider_theme(cls, provider: str):
