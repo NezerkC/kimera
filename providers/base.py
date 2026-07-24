@@ -147,11 +147,11 @@ async def request_with_retry(
                         continue
                 # Read body — prefer JSON for 2xx, text for errors
                 if 200 <= resp.status < 300:
-                    data = await resp.json()
-                    if isinstance(data, dict):
-                        body = json.dumps(data)
+                    resp_data = await resp.json()
+                    if isinstance(resp_data, dict):
+                        body = json.dumps(resp_data)
                     else:
-                        body = str(data)
+                        body = str(resp_data)
                 else:
                     body = await resp.text(errors="replace")
                 return resp.status, body

@@ -104,4 +104,8 @@ scripts/migrate_tools.py
 .vs/
 *.exe
 
-.pytest_tmp/
+.pytest_tmp*/
+
+# --- Agent Skills & Cache ---
+habilidades/
+

@@ -25,8 +25,9 @@ _KEY_FILE: Path | None = None  # set via set_key_file()
 
 
 def set_key_file(path: str | Path | None) -> None:
-    global _KEY_FILE
+    global _KEY_FILE, _fernet
     _KEY_FILE = Path(path) if path is not None else None
+    _fernet = None  # invalidate cached Fernet so new key path takes effect
 
 
 def _get_machine_key_path() -> Path:

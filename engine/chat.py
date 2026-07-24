@@ -21,6 +21,7 @@ from engine.audio import (
 )
 from engine.live import _load_system_prompt
 from engine.modes import ModeManager, ChatMode
+from services.briefing.briefing_service import MorningBriefing
 
 logger = logging.getLogger(__name__)
 
@@ -38,9 +39,10 @@ class JarvisChat:
         self._is_playing_tts = False
         self.router = SmartRouter()
         self.mode_manager = ModeManager()
+        self._briefing_done = False
 
     def _on_text_command(self, text: str):
-        if not self._loop or engine_stop.is_set():
+        if not self._loop or self._loop.is_closed() or engine_stop.is_set():
             return
 
         # ── Mode switching ────────────────────────────────────────
@@ -508,6 +510,15 @@ class JarvisChat:
         
         logger.info(f"{prov_name} provider started and server ready with model: {model_name}")
         self.ui.set_state("LISTENING")
+
+        # Morning Briefing (once per startup)
+        if not self._briefing_done:
+            self._briefing_done = True
+            cfg = load_config()
+            if cfg.get("briefing_enabled", True):
+                briefing = MorningBriefing(self, cfg)
+                await briefing.send_greeting()
+                asyncio.create_task(briefing._news_phase())
         
         if self.voice_enabled:
             logger.info(f"Listen started ({prov_name} Voice Wrapper)")

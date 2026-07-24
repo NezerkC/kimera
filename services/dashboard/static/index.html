@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>J.A.R.V.I.S. Dashboard</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:#0a0c14;color:#c8d0dc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center}
+  .card{background:#12161f;border:1px solid #1e2532;border-radius:12px;padding:24px;width:90%;max-width:480px}
+  h1{font-size:18px;color:#e8edf5;margin-bottom:4px}
+  .sub{font-size:12px;color:#5e6a7e;margin-bottom:16px}
+  .stat{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #1a212e;font-size:13px}
+  .stat:last-child{border:0}
+  .label{color:#5e6a7e}
+  .value{color:#60a5fa;font-weight:600}
+  .value.warn{color:#fbbf24}
+  .value.danger{color:#f87171}
+  #command-bar{display:flex;gap:8px;margin-top:16px}
+  #command-input{flex:1;background:#1a212e;border:1px solid #2a3345;border-radius:8px;padding:10px 12px;color:#c8d0dc;font-size:13px;outline:0}
+  #command-input:focus{border-color:#60a5fa}
+  #command-btn{background:#2563eb;border:0;border-radius:8px;padding:10px 16px;color:#fff;font-size:13px;cursor:pointer;font-weight:600}
+  #command-btn:hover{background:#1d4ed8}
+  #response{background:#0d111a;border-radius:8px;padding:12px;margin-top:12px;font-size:12px;display:none;max-height:200px;overflow-y:auto}
+  .badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;margin-left:6px}
+  .badge.on{background:#166534;color:#86efac}
+  .badge.off{background:#7f1d1d;color:#fca5a5}
+  .error{color:#f87171}
+  a{color:#60a5fa;text-decoration:none}
+  a:hover{text-decoration:underline}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>⚡ J.A.R.V.I.S.</h1>
+  <div class="sub">MARK XL — Remote Dashboard</div>
+
+  <div id="stats">
+    <div class="stat"><span class="label">Provider</span><span class="value" id="provider">—</span></div>
+    <div class="stat"><span class="label">CPU</span><span class="value" id="cpu">—</span></div>
+    <div class="stat"><span class="label">RAM</span><span class="value" id="ram">—</span></div>
+    <div class="stat"><span class="label">Uptime</span><span class="value" id="uptime">—</span></div>
+    <div class="stat"><span class="label">Monitoring</span><span class="value" id="monitor">—</span></div>
+  </div>
+
+  <div id="command-bar">
+    <input id="command-input" type="text" placeholder="Send a command..." autocomplete="off">
+    <button id="command-btn">Send</button>
+  </div>
+  <div id="response"></div>
+</div>
+
+<script>
+const BASE = '';
+const $ = s => document.querySelector(s);
+const jwt = sessionStorage.getItem('jarvis_token') || '';
+const headers = {'Content-Type': 'application/json'};
+if (jwt) headers['Authorization'] = 'Bearer ' + jwt;
+
+function fmt(n) { return Math.round(n * 10) / 10; }
+function uptimeStr(s) {
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+async function fetchStatus() {
+  try {
+    const r = await fetch(BASE + '/status', {headers});
+    if (!r.ok) return;
+    const d = await r.json();
+    $('#provider').textContent = d.provider;
+    $('#cpu').textContent = fmt(d.cpu) + '%';
+    $('#cpu').className = 'value' + (d.cpu > 90 ? ' danger' : d.cpu > 70 ? ' warn' : '');
+    $('#ram').textContent = fmt(d.ram) + '%';
+    $('#ram').className = 'value' + (d.ram > 90 ? ' danger' : d.ram > 80 ? ' warn' : '');
+    $('#uptime').textContent = uptimeStr(d.uptime);
+    $('#monitor').innerHTML = d.monitor_enabled
+      ? '<span class="badge on">ON</span>'
+      : '<span class="badge off">OFF</span>';
+  } catch(e) { /* ignore */ }
+}
+
+async function sendCommand() {
+  const input = $('#command-input');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  const resp = $('#response');
+  resp.style.display = 'block';
+  resp.innerHTML = 'Sending...';
+  try {
+    const r = await fetch(BASE + '/command', {
+      method: 'POST', headers, body: JSON.stringify({text})
+    });
+    const d = await r.json();
+    resp.innerHTML = d.response
+      ? `<strong>→</strong> ${d.response.replace(/\n/g, '<br>')}`
+      : '<span class="error">' + (d.error || 'Unknown error') + '</span>';
+  } catch(e) {
+    resp.innerHTML = '<span class="error">Connection failed</span>';
+  }
+}
+
+// WebSocket events
+let ws = null;
+function connectEvents() {
+  try {
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const url = `${proto}//${location.host}/events${jwt ? '?token=' + jwt : ''}`;
+    ws = new WebSocket(url);
+    ws.onmessage = e => {
+      try {
+        const d = JSON.parse(e.data);
+        if (d.provider) $('#provider').textContent = d.provider;
+        if (d.cpu !== undefined) {
+          $('#cpu').textContent = fmt(d.cpu) + '%';
+          $('#cpu').className = 'value' + (d.cpu > 90 ? ' danger' : d.cpu > 70 ? ' warn' : '');
+        }
+        if (d.ram !== undefined) {
+          $('#ram').textContent = fmt(d.ram) + '%';
+          $('#ram').className = 'value' + (d.ram > 90 ? ' danger' : d.ram > 80 ? ' warn' : '');
+        }
+        if (d.uptime !== undefined) $('#uptime').textContent = uptimeStr(d.uptime);
+      } catch(e) {}
+    };
+    ws.onclose = () => { setTimeout(connectEvents, 5000); };
+  } catch(e) {}
+}
+
+$('#command-btn').addEventListener('click', sendCommand);
+$('#command-input').addEventListener('keydown', e => { if (e.key === 'Enter') sendCommand(); });
+
+fetchStatus();
+setInterval(fetchStatus, 10000);
+connectEvents();
+</script>
+</body>
+</html>

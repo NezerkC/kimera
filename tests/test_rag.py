@@ -41,13 +41,13 @@ class TestDocumentLoader:
         assert len(chunks) >= 1
         assert "# Title" in chunks[0]["text"]
 
-    def test_load_python(self, tmp_path: Path):
-        f = tmp_path / "script.py"
-        f.write_text("def hello():\n    print('hi')", encoding="utf-8")
+    def test_load_code(self, tmp_path: Path):
+        f = tmp_path / "script.js"
+        f.write_text("function hello() {\n    console.log('hi');\n}", encoding="utf-8")
         loader = DocumentLoader()
         chunks = loader.load(f)
         assert len(chunks) >= 1
-        assert "def hello()" in chunks[0]["text"]
+        assert "function hello()" in chunks[0]["text"]
 
     def test_chunk_text_overlap(self):
         loader = DocumentLoader()

@@ -234,7 +234,7 @@ def _call_tool(tool: str, parameters: dict, speak: Callable | None) -> str:
 
 
 class AgentExecutor:
-    MAX_REPLAN_ATTEMPTS = 2
+    """Invokes the multi-agent Swarm goal loop instead of the legacy single planner."""
 
     def execute(
         self,
@@ -242,137 +242,59 @@ class AgentExecutor:
         speak:       Callable | None        = None,
         cancel_flag: threading.Event | None = None,
     ) -> str:
-        print(f"\n[Executor] 🎯 Goal: {goal}")
+        import asyncio
+        from agent.swarm.goal_loop import run_goal
 
-        replan_attempts = 0
-        completed_steps = []
-        step_results    = {}
-        plan            = create_plan(goal)
+        print(f"\n[Swarm Executor] 🎯 Goal: {goal}")
+        if speak:
+            speak("Configurando el equipo de agentes para esta tarea, señor.")
 
-        while True:
-            steps = plan.get("steps", [])
-
-            if not steps:
-                msg = "I couldn't create a valid plan for this task, sir."
-                if speak: speak(msg)
-                return msg
-
-            success      = True
-            failed_step  = None
-            failed_error = ""
-
-            for step in steps:
-                if cancel_flag and cancel_flag.is_set():
-                    if speak: speak("Task cancelled, sir.")
-                    return "Task cancelled."
-
-                step_num = step.get("step", "?")
-                tool     = step.get("tool", "generated_code")
-                desc     = step.get("description", "")
-                params   = step.get("parameters", {})
-
-                params = _inject_context(params, tool, step_results, goal=goal)
-
-                print(f"\n[Executor] ▶️ Step {step_num}: [{tool}] {desc}")
-
-                attempt = 1
-                step_ok = False
-
-                while attempt <= 3:
-                    if cancel_flag and cancel_flag.is_set():
-                        break
+        # Callback to stream log updates to console and potentially the UI
+        def ui_callback(text: str):
+            print(f"[Swarm Engine] {text}")
+            # If we want voice notifications for key turn updates:
+            if speak and ("👤 " in text or "🏢 " in text or "🔄 " in text):
+                # Only speak small updates or status transitions to avoid audio noise
+                clean_text = text.replace("🏢", "").replace("👤", "").replace("🔄", "").replace("➔", "está").strip()
+                if len(clean_text) < 100:
                     try:
-                        result = _call_tool(tool, params, speak)
-                        step_results[step_num] = result
-                        completed_steps.append(step)
-                        print(f"[Executor] ✅ Step {step_num} done: {str(result)[:100]}")
-                        step_ok = True
-                        break
+                        speak(clean_text)
+                    except Exception:
+                        pass
 
-                    except Exception as e:
-                        error_msg = str(e)
-                        print(f"[Executor] ❌ Step {step_num} attempt {attempt} failed: {error_msg}")
-
-                        recovery = analyze_error(step, error_msg, attempt=attempt)
-                        decision = recovery["decision"]
-                        user_msg = recovery.get("user_message", "")
-
-                        if speak and user_msg:
-                            speak(user_msg)
-
-                        if decision == ErrorDecision.RETRY:
-                            attempt += 1
-                            time.sleep(2)
-                            continue
-
-                        elif decision == ErrorDecision.SKIP:
-                            print(f"[Executor] ⏭️ Skipping step {step_num}")
-                            completed_steps.append(step)
-                            step_ok = True
-                            break
-
-                        elif decision == ErrorDecision.ABORT:
-                            msg = f"Task aborted, sir. {recovery.get('reason', '')}"
-                            if speak: speak(msg)
-                            return msg
-
-                        else:
-                            fix_suggestion = recovery.get("fix_suggestion", "")
-                            if fix_suggestion and tool != "generated_code":
-                                try:
-                                    fixed_step = generate_fix(step, error_msg, fix_suggestion)
-                                    if speak: speak("Trying an alternative approach, sir.")
-                                    res = _call_tool(
-                                        fixed_step["tool"],
-                                        fixed_step["parameters"],
-                                        speak,
-                                    )
-                                    step_results[step_num] = res
-                                    completed_steps.append(step)
-                                    step_ok = True
-                                    break
-                                except Exception as fix_err:
-                                    print(f"[Executor] ⚠️ Fix failed: {fix_err}")
-
-                            failed_step  = step
-                            failed_error = error_msg
-                            success      = False
-                            break
-
-                if not step_ok and not failed_step:
-                    failed_step  = step
-                    failed_error = "Max retries exceeded"
-                    success      = False
-
-                if not success:
-                    break
-
-            if success:
-                return self._summarize(goal, completed_steps, speak)
-
-            if replan_attempts >= self.MAX_REPLAN_ATTEMPTS:
-                msg = f"Task failed after {replan_attempts} replan attempts, sir."
-                if speak: speak(msg)
-                return msg
-
-            if speak: speak("Adjusting my approach, sir.")
-
-            replan_attempts += 1
-            plan = replan(goal, completed_steps, failed_step, failed_error)
-
-    def _summarize(self, goal: str, completed_steps: list, speak: Callable | None) -> str:
-        fallback = f"All done, sir. Completed {len(completed_steps)} steps for: {goal[:60]}."
         try:
-            steps_str = "\n".join(f"- {s.get('description', '')}" for s in completed_steps)
-            prompt = (
-                f'User goal: "{goal}"\n'
-                f"Completed steps:\n{steps_str}\n\n"
-                "Write a single natural sentence summarizing what was accomplished. "
-                "Address the user as 'sir'. Be direct and positive."
-            )
-            summary = ask_llm_sync(prompt, "").strip()
-            if speak: speak(summary)
+            # Safely execute the async run_goal in sync context
+            try:
+                loop = asyncio.get_event_loop()
+                if loop.is_running():
+                    import threading
+                    result_container = []
+                    
+                    def _run():
+                        new_loop = asyncio.new_event_loop()
+                        asyncio.set_event_loop(new_loop)
+                        try:
+                            r = new_loop.run_until_complete(run_goal(goal, ui_callback))
+                            result_container.append(r)
+                        finally:
+                            new_loop.close()
+                    
+                    t = threading.Thread(target=_run, daemon=True)
+                    t.start()
+                    t.join()
+                    summary = result_container[0] if result_container else "Fallo en la ejecución del Swarm."
+                else:
+                    summary = loop.run_until_complete(run_goal(goal, ui_callback))
+            except RuntimeError:
+                summary = asyncio.run(run_goal(goal, ui_callback))
+            
+            if speak and summary:
+                speak("Misión completada, señor.")
             return summary
-        except Exception:
-            if speak: speak(fallback)
-            return fallback
+            
+        except Exception as e:
+            print(f"[Swarm Executor] ❌ Swarm execution crashed: {e}")
+            msg = f"Task failed with error: {e}"
+            if speak:
+                speak("Ocurrió un error ejecutando el enjambre de agentes, señor.")
+            return msg

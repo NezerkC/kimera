@@ -84,25 +84,46 @@ def _execute_generated_code(code: str, player=None) -> str:
     if not code or code.strip() == "UNSAFE":
         return "This action cannot be performed safely."
 
-    # Kod temizleme
+    # Kod temizleme (Code cleaning)
     if code.startswith("```"):
         lines = code.split("\n")
         code  = "\n".join(lines[1:-1]).strip()
 
-    sandbox      = _build_sandbox()
-    output_lines = []
-    sandbox["__builtins__"]["print"] = lambda *a: output_lines.append(" ".join(str(x) for x in a))
+    from core.sandbox import run_python
+    import threading
+    import asyncio
 
-    try:
-        exec(compile(code, "<jarvis_desktop>", "exec"), sandbox)
-        return "\n".join(output_lines) if output_lines else "Done."
-    except Exception as e:
-        print(f"[Desktop] Exec error: {e}\nCode:\n{code[:300]}")
-        return f"Execution error: {e}"
+    result = None
+    exception = None
+
+    def worker():
+        nonlocal result, exception
+        try:
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            result = loop.run_until_complete(run_python(code, timeout=20.0))
+            loop.close()
+        except Exception as e:
+            exception = e
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    thread.join()
+
+    if exception:
+        print(f"[Desktop] Sandbox execution failed with exception: {exception}")
+        return f"Execution error: {exception}"
+
+    if result and result.success:
+        return result.stdout.strip() if result.stdout.strip() else "Done."
+    else:
+        err = result.stderr if result else "Unknown error"
+        print(f"[Desktop] Exec error: {err}\nCode:\n{code[:300]}")
+        return f"Execution error: {err}"
 
 
 def _ask_gemini_for_desktop_action(task: str) -> str:
-    from or_client import client
+    from providers.or_client import client
 
     desktop = str(_get_desktop())
 

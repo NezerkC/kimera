@@ -112,12 +112,12 @@ class ChatBar(ft.Container):
             text_size=12,
             value=self._current_provider,
             options=[
-                ft.Option("gemini", "Gemini"),
-                ft.Option("ollama", "Ollama"),
-                ft.Option("openrouter", "OpenRouter"),
-                ft.Option("lmstudio", "LM Studio"),
+                ft.DropdownOption(key="gemini", text="Gemini"),
+                ft.DropdownOption(key="ollama", text="Ollama"),
+                ft.DropdownOption(key="openrouter", text="OpenRouter"),
+                ft.DropdownOption(key="lmstudio", text="LM Studio"),
             ],
-            on_change=self._on_provider_change,
+            on_select=self._on_provider_change,
             content_padding=ft.Padding(left=8, top=4, right=8, bottom=4),
             bgcolor=C.PANEL2,
             border_color=C.BORDER,
@@ -129,7 +129,7 @@ class ChatBar(ft.Container):
             text_size=12,
             value="",
             options=[],
-            on_change=self._on_model_change,
+            on_select=self._on_model_change,
             editable=True,
             content_padding=ft.Padding(left=8, top=4, right=8, bottom=4),
             bgcolor=C.PANEL2,
@@ -199,7 +199,7 @@ class ChatBar(ft.Container):
     # ── Internal: content builders ────────────────────────────────────────
 
     def _make_thinking_content(self):
-        label = "🤔 Rápido" if self._thinking_level == "normal" else "🧠 Profundo"
+        label = "Rápido" if self._thinking_level == "normal" else "Profundo"
         return ft.Row([
             ft.Text(label, size=11, color=C.TEXT),
         ], spacing=4, alignment=ft.MainAxisAlignment.CENTER)
@@ -210,14 +210,14 @@ class ChatBar(ft.Container):
 
     def _make_skills_content(self):
         return ft.Row([
-            ft.Text("⚡", size=12),
-            ft.Text(f"{self._skills_count}", size=11, color=C.ACC),
+            ft.Text("Skills", size=11, weight=ft.FontWeight.BOLD, color=C.ACC),
+            ft.Text(f"({self._skills_count})", size=11, color=C.TEXT_MED),
         ], spacing=2, alignment=ft.MainAxisAlignment.CENTER)
 
     def _make_mcp_content(self):
         return ft.Row([
-            ft.Text("🔌", size=12),
-            ft.Text(f"{self._mcp_count}", size=11, color=C.PRI),
+            ft.Text("MCP", size=11, weight=ft.FontWeight.BOLD, color=C.PRI),
+            ft.Text(f"({self._mcp_count})", size=11, color=C.TEXT_MED),
         ], spacing=2, alignment=ft.MainAxisAlignment.CENTER)
 
     # ── Internal: event handlers ──────────────────────────────────────────
@@ -263,7 +263,6 @@ class ChatBar(ft.Container):
         acc_color = info.get("primary", C.PRI)
         self.provider_dd.focused_border_color = acc_color
         self.model_dd.focused_border_color = acc_color
-        self.update()
 
     def _load_models_for(self, provider: str):
         model_key = f"model_{provider}"
@@ -280,6 +279,6 @@ class ChatBar(ft.Container):
                           "moonshotai/kimi-k2.6:free"],
             "lmstudio": ["local-model"],
         }
-        options = [ft.Option(m) for m in default_models.get(provider, [])]
+        options = [ft.DropdownOption(key=m, text=m) for m in default_models.get(provider, [])]
         self.model_dd.options = options
         self.model_dd.value = saved_model if saved_model in [o.key for o in options] else ""

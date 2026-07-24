@@ -1,0 +1,6 @@
+[tool.pytest.ini_options]
+# Use a project-local temp dir instead of system %TEMP%
+# to avoid PermissionError on Windows with pytest-asyncio
+# when C:\Users\<user>\AppData\Local\Temp\pytest-of-<user> has broken ACLs
+addopts = "--basetemp=.pytest_tmp2"
+asyncio_mode = "strict"

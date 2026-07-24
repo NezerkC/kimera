@@ -5,7 +5,7 @@ import asyncio
 from pathlib import Path
 
 from ui import JarvisUI
-from memory.config_manager import save_config
+from memory.config_manager import save_config, load_config
 from core.logging_config import setup_logging
 from engine.factory import create_engine
 from engine.events import engine_stop, engine_restart
@@ -87,20 +87,46 @@ def main():
             engine = create_engine(ui)
             try:
                 async def run_engine():
+                    monitor = None
+                    dashboard_tasks = []
                     try:
                         from services.mcp.integration import init_mcp_servers
                         await init_mcp_servers(ui)
+
+                        cfg = load_config()
+
+                        # System Monitor (opt-in)
+                        if cfg.get("monitor_enabled", False):
+                            from services.system_monitor import SystemMonitor
+                            monitor = SystemMonitor(engine, cfg)
+                            monitor.start()
+
+                        # Remote Dashboard (opt-in)
+                        if cfg.get("dashboard_enabled", False):
+                            from services.dashboard import DashboardServer
+                            dashboard = DashboardServer(engine, cfg)
+                            task = asyncio.create_task(dashboard.start())
+                            dashboard_tasks.append((dashboard, task))
+
                         await engine.run()
                     finally:
+                        if monitor:
+                            monitor.stop()
+                        for dashboard, task in dashboard_tasks:
+                            await dashboard.stop()
+                            task.cancel()
                         if hasattr(engine, "provider") and hasattr(engine.provider, "close"):
                             await engine.provider.close()
                 asyncio.run(run_engine())
             except KeyboardInterrupt:
                 logger.info("Shutting down...")
                 break
-            except Exception:
-                # Handle asyncio proactor shutdown issues gracefully
-                pass
+            except Exception as exc:
+                # Asyncio proactor shutdown on Windows raises benign errors
+                if "Event loop is closed" in str(exc):
+                    logger.debug("Asyncio shutdown: %s", exc)
+                else:
+                    logger.error("Engine error: %s", exc, exc_info=True)
 
             if not engine_restart.is_set():
                 break

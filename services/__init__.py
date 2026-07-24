@@ -11,6 +11,8 @@ from . import git
 from . import docker
 from . import database
 from . import mcp
+from . import briefing
+from . import dashboard
 
 __all__ = [
     "email",
@@ -21,4 +23,6 @@ __all__ = [
     "docker",
     "database",
     "mcp",
+    "briefing",
+    "dashboard",
 ]

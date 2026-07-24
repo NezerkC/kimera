@@ -138,7 +138,7 @@ class OllamaProvider(BaseProvider):
             "options": {
                 "temperature": self.config.temperature,
                 "num_predict": self.config.max_tokens,
-                "num_ctx": 4096,  # Limitar contexto para evitar Out Of Memory en modelos con 128k nativo
+                "num_ctx": 8192,  # Default context window — safe for most GPUs while allowing longer conversations
             },
         }
 

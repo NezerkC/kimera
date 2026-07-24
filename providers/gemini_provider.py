@@ -78,12 +78,26 @@ class GeminiProvider(BaseProvider):
 
         tools_defs = config_overrides.get("tools", [])
 
-        # Strip JSON Schema fields that google-genai SDK rejects
+        def _deep_clean_schema(schema: dict):
+            if not isinstance(schema, dict):
+                return
+            for key in ("$schema", "$id", "additionalProperties", "additional_properties"):
+                schema.pop(key, None)
+            for v in schema.values():
+                if isinstance(v, dict):
+                    _deep_clean_schema(v)
+                elif isinstance(v, list):
+                    for item in v:
+                        if isinstance(item, dict):
+                            _deep_clean_schema(item)
+
         def _clean_decl(decl: dict) -> dict:
-            params = decl.get("parameters", {})
+            import copy
+            d = copy.deepcopy(decl)
+            params = d.get("parameters", {})
             if isinstance(params, dict):
-                params.pop("$schema", None)
-            return decl
+                _deep_clean_schema(params)
+            return d
 
         if tools_defs:
             clean = [_clean_decl(d) for d in tools_defs]
@@ -120,12 +134,28 @@ class GeminiProvider(BaseProvider):
         """Convert our tool declarations to types.Tool objects."""
         if not tools:
             return None
+            
+        def _deep_clean_schema(schema: dict):
+            if not isinstance(schema, dict):
+                return
+            for key in ("$schema", "$id", "additionalProperties", "additional_properties"):
+                schema.pop(key, None)
+            for v in schema.values():
+                if isinstance(v, dict):
+                    _deep_clean_schema(v)
+                elif isinstance(v, list):
+                    for item in v:
+                        if isinstance(item, dict):
+                            _deep_clean_schema(item)
+
         cleaned = []
+        import copy
         for d in tools:
-            params = d.get("parameters", {})
+            d_copy = copy.deepcopy(d)
+            params = d_copy.get("parameters", {})
             if isinstance(params, dict):
-                params.pop("$schema", None)
-            cleaned.append(d)
+                _deep_clean_schema(params)
+            cleaned.append(d_copy)
         return [types.Tool(function_declarations=cleaned)]
 
     def _message_to_gemini_content(self, msg: Message) -> dict:
@@ -181,16 +211,16 @@ class GeminiProvider(BaseProvider):
     ) -> Message:
         """Send a text chat to Gemini and get response."""
         try:
-            contents = [self._message_to_gemini_content(m) for m in messages]
-
-            # Filter system messages out of contents
-            chat_contents = [c for c in contents if c["role"] != "user" or True]
-
-            # Find system prompt from messages
+            # Separate system messages from content — they go to system_instruction
             sys_prompt = ""
+            chat_messages = []
             for m in messages:
                 if m.role == "system":
                     sys_prompt += m.content + "\n"
+                else:
+                    chat_messages.append(m)
+
+            chat_contents = [self._message_to_gemini_content(m) for m in chat_messages]
 
             model = self._client.aio.models
             genai_tools = self._gemini_tools_from_declarations(tools)
@@ -223,13 +253,16 @@ class GeminiProvider(BaseProvider):
     ) -> AsyncGenerator[Message, None]:
         """Stream Gemini response tokens."""
         try:
-            contents = [self._message_to_gemini_content(m) for m in messages]
-            chat_contents = [c for c in contents if c["role"] != "user" or True]
-
+            # Separate system messages from content — they go to system_instruction
             sys_prompt = ""
+            chat_messages = []
             for m in messages:
                 if m.role == "system":
                     sys_prompt += m.content + "\n"
+                else:
+                    chat_messages.append(m)
+
+            chat_contents = [self._message_to_gemini_content(m) for m in chat_messages]
 
             genai_tools = self._gemini_tools_from_declarations(tools)
 

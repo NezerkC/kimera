@@ -14,6 +14,7 @@ from tools.declarations import TOOL_DECLARATIONS
 from tools import TOOL_IMPLEMENTATIONS
 from engine.events import engine_stop
 from engine.audio import find_fallback_device
+from services.briefing.briefing_service import MorningBriefing
 
 logger = logging.getLogger(__name__)
 
@@ -88,9 +89,11 @@ class JarvisLive:
         self._speaking_lock = threading.Lock()
         self.ui.on_text_command = self._on_text_command
         self._turn_done_event = None
+        self._briefing_done = False
 
     def _on_text_command(self, text: str):
-        if not self._loop or not self.session or engine_stop.is_set():
+        if not self._loop or self._loop.is_closed() or not self.session or engine_stop.is_set():
+            self.ui.write_log("SYS: No se pudo enviar el texto porque la sesión de audio no está activa.")
             return
         asyncio.run_coroutine_threadsafe(
             self.session.send_client_content(
@@ -363,6 +366,15 @@ class JarvisLive:
                             self.ui.set_state("LISTENING")
                             self.ui.write_log("SYS: JARVIS online (Gemini Live Audio).")
 
+                            # Morning Briefing (once per startup)
+                            if not self._briefing_done:
+                                self._briefing_done = True
+                                cfg = load_config()
+                                if cfg.get("briefing_enabled", True):
+                                    briefing = MorningBriefing(self, cfg)
+                                    await briefing.send_greeting()
+                                    asyncio.create_task(briefing._news_phase())
+
                             tg.create_task(self._send_realtime())
                             tg.create_task(self._listen_audio())
                             tg.create_task(self._receive_audio())
@@ -383,8 +395,19 @@ class JarvisLive:
                             self.ui.write_log(f"SYS: Task error: {e}")
 
             except Exception as e:
-                logger.exception("Connection failed")
-                self.ui.write_log(f"SYS: Connection error: {e}")
+                err_str = str(e)
+                # Check for fatal API or Auth errors (1008: Policy violation, 403: Forbidden, 401: Unauthorized)
+                if any(code in err_str for code in ["1008", "403", "401"]):
+                    clean_msg = "Acceso denegado a la API. Verificá que tu API Key sea válida y tenga acceso al modelo."
+                    logger.error(f"Fatal Connection Error: {clean_msg}")
+                    self.ui.write_log(f"SYS: ERROR CRÍTICO: {clean_msg}")
+                    self.set_speaking(False)
+                    self.ui.set_state("IDLE")
+                    engine_stop.set()
+                    break
+                else:
+                    logger.exception("Connection failed")
+                    self.ui.write_log(f"SYS: Connection error: {e}")
 
             self.set_speaking(False)
             self.ui.set_state("THINKING")

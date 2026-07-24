@@ -53,6 +53,19 @@ DEFAULT_CONFIG = {
     "piper_path": "",
     "piper_model": "",
     "mcp_servers": {},
+    "briefing_enabled": True,
+    "briefing_news": True,
+    "user_name": "Sir",
+    "monitor_enabled": False,
+    "monitor_cpu_threshold": 90,
+    "monitor_ram_threshold": 90,
+    "monitor_disk_threshold": 95,
+    "monitor_gpu_temp_threshold": 85,
+    "monitor_interval": 30,
+    "dashboard_enabled": False,
+    "dashboard_port": 8765,
+    "dashboard_host": "0.0.0.0",
+    "dashboard_auth_token": "",
 }
 
 # Cache configuration

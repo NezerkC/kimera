@@ -327,7 +327,26 @@ class OpenRouterClient:
         }
 
 
-client = OpenRouterClient()
+# ── Lazy singleton — avoids crash on import when API key is missing ─────
+_client: OpenRouterClient | None = None
+
+
+def _get_client() -> OpenRouterClient:
+    global _client
+    if _client is None:
+        _client = OpenRouterClient()
+    return _client
+
+
+class _LazyClientProxy:
+    """Attribute-forwarding proxy so existing ``from or_client import client``
+    keeps working without changing call sites."""
+
+    def __getattr__(self, name: str):
+        return getattr(_get_client(), name)
+
+
+client = _LazyClientProxy()
 
 
 if __name__ == "__main__":

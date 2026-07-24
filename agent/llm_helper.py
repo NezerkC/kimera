@@ -1,4 +1,4 @@
-﻿"""MARK XL — Provider-agnostic LLM helper for the agent system.
+"""MARK XL — Provider-agnostic LLM helper for the agent system.
 
 Provides a synchronous `ask_llm(prompt, system_instruction)` function
 that works with any configured provider (Gemini, Ollama, OpenRouter).
@@ -31,10 +31,11 @@ def _get_gemini_client():
     return _gemini_client
 
 
-def _get_provider():
-    """Create a provider instance based on saved config."""
+def _get_provider(custom_config: dict = None):
+    """Create a provider instance based on saved config, with optional custom overrides."""
     cfg = load_config()
-    selected = cfg.get("selected_provider", "gemini")
+    custom_config = custom_config or {}
+    selected = custom_config.get("provider") or cfg.get("selected_provider", "gemini")
 
     if selected == "openrouter":
         api_key = cfg.get("openrouter_api_key", "")
@@ -49,29 +50,39 @@ def _get_provider():
         api_key = cfg.get("gemini_api_key", "")
         base_url = ""
 
+    model = custom_config.get("model") or get_model(selected)
+    
+    # Safely convert temperature to float
+    temp_val = custom_config.get("temperature", 0.3)
+    try:
+        temp = float(temp_val)
+    except (ValueError, TypeError):
+        temp = 0.3
+
     pconfig = ProviderConfig(
         api_key=api_key,
         base_url=base_url,
-        model=get_model(selected),
-        temperature=0.3,  # Lower temp for planning/analysis
-        max_tokens=2048,
+        model=model,
+        temperature=temp,
+        max_tokens=int(custom_config.get("max_tokens", 2048)),
     )
 
     return create_provider(selected, pconfig)
 
 
-async def ask_llm(prompt: str, system_instruction: str = "") -> str:
+async def ask_llm(prompt: str, system_instruction: str = "", llm_config: dict = None) -> str:
     """Async helper: send a prompt to the configured LLM and get text back.
 
     Args:
         prompt: The user/query message.
         system_instruction: Optional system instruction.
+        llm_config: Optional custom provider/model config overrides.
 
     Returns:
         Response text string.
     """
     try:
-        provider = _get_provider()
+        provider = _get_provider(llm_config)
         messages = []
         if system_instruction:
             messages.append(Message(role="system", content=system_instruction))
@@ -105,10 +116,10 @@ async def ask_llm(prompt: str, system_instruction: str = "") -> str:
         return f"Error: Could not reach AI provider — {str(e)}"
 
 
-def ask_llm_sync(prompt: str, system_instruction: str = "") -> str:
+def ask_llm_sync(prompt: str, system_instruction: str = "", llm_config: dict = None) -> str:
     """Synchronous wrapper for ask_llm for use in non-async contexts."""
     try:
-        return asyncio.run(ask_llm(prompt, system_instruction))
+        return asyncio.run(ask_llm(prompt, system_instruction, llm_config))
     except RuntimeError:
         # Already in an event loop — create a new loop in a thread
         import threading
@@ -117,7 +128,7 @@ def ask_llm_sync(prompt: str, system_instruction: str = "") -> str:
             loop = asyncio.new_event_loop()
             asyncio.set_event_loop(loop)
             try:
-                r = loop.run_until_complete(ask_llm(prompt, system_instruction))
+                r = loop.run_until_complete(ask_llm(prompt, system_instruction, llm_config))
                 result_container.append(r)
             finally:
                 loop.close()

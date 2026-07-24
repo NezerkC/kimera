@@ -18,7 +18,7 @@ def _get_api_key() -> str:
 
 def _openrouter_analyze(query: str, raw_results: list[dict]) -> str:
     """Use OpenRouter to analyze/search results with LLM intelligence."""
-    from or_client import client
+    from providers.or_client import client
 
     formatted = _format_ddg(query, raw_results)
     prompt = (
@@ -34,7 +34,7 @@ def _openrouter_analyze(query: str, raw_results: list[dict]) -> str:
 
 def _openrouter_compare(items: list[str], aspect: str) -> str:
     """Use OpenRouter to perform a comparison analysis."""
-    from or_client import client
+    from providers.or_client import client
 
     prompt = (
         f"Compare the following items in terms of {aspect}:\n"
