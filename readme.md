@@ -1,6 +1,12 @@
-# 🧠 J.A.R.V.I.S. (MARK-40) - Asistente IA Multimodal Cyberpunk
+# 🦾 Kimera - Next-Gen Agentic Cyberpunk Assistant (Flet & MCP)
 
-MARK-40 es un asistente virtual multimodal diseñado con una interfaz **Cyberpunk HUD**. Integra soporte para modelos locales (Ollama, LM Studio, Piper, Whisper.cpp) y modelos en la nube (Gemini, OpenRouter) para ofrecer capacidades avanzadas de visión, transcripción y síntesis de voz totalmente personalizables.
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Python](https://img.shields.io/badge/Python-3.11+-3776AB.svg?logo=python&logoColor=white)](https://python.org)
+[![UI: Flet](https://img.shields.io/badge/GUI-Flet_%28Flutter%29-02569B.svg?logo=flutter&logoColor=white)](https://flet.dev)
+[![MCP Supported](https://img.shields.io/badge/MCP-Model_Context_Protocol-8A2BE2.svg)](https://modelcontextprotocol.io)
+[![Multi-Provider](https://img.shields.io/badge/LLM-Gemini_%7C_Ollama_%7C_OpenRouter_%7C_LM_Studio-black.svg)](https://ollama.com)
+
+**Kimera** es un asistente virtual multimodal y multiagente de siguiente generación diseñado con interfaz **Cyberpunk HUD** reactiva construida en **Flet (Flutter para Python)**. Integra soporte para el protocolo de contexto abierto (**MCP**), memoria vectorial con ChromaDB, herramientas de desarrollo y ejecución de modelos locales y en la nube.
 
 ![HUD Interface](assets/main_interface.png)
 
@@ -47,8 +53,8 @@ Esta sección unifica la configuración de audio, transcripción local y síntes
 ### 🪟 Windows (Click & Play / Terminal)
 1. **Clona o descarga este repositorio e ingresa a la carpeta:**
    ```bash
-   git clone https://github.com/vmmm25/mk-40-mvp1.2.git
-   cd mk-40-mvp1.2
+   git clone https://github.com/NezerkC/kimera.git
+   cd kimera
    ```
 2. **Opciones de Instalación y Lanzamiento:**
    Al descargar o clonar el repositorio, notarás archivos ejecutables (`.exe`). Dependiendo de lo que busques, debes seleccionar el archivo correcto:
@@ -76,8 +82,8 @@ Esta sección unifica la configuración de audio, transcripción local y síntes
    ```
 2. **Clona el repositorio e ingresa a la carpeta:**
    ```bash
-   git clone https://github.com/vmmm25/mk-40-mvp1.2.git
-   cd mk-40-mvp1.2
+   git clone https://github.com/NezerkC/kimera.git
+   cd kimera
    ```
 3. **Asigna permisos de ejecución y lanza el launcher Bash:**
    ```bash

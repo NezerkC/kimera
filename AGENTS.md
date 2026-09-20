@@ -12,7 +12,7 @@
 |-------|-------|
 | Nombre | MARK XL / J.A.R.V.I.S. Mark-40 |
 | Stack | Python 3.11+, PyQt6, ChromaDB, google-genai |
-| Repo | `https://github.com/vmmm25/mk-40-mvp1.2` |
+| Repo | `https://github.com/NezerkC/kimera` |
 | Rama default | `main` |
 | Versión actual | `v1.2.1` |
 | Último release | LM Studio CLI, autostart, auto-save, Linux soporte nativo |

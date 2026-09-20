@@ -94,7 +94,6 @@ ehthumbs.db
 Thumbs.db
 
 # --- Tests & Experimental ---
-test_*.py
 frontend/
 
 # --- Database & Scripts ---
